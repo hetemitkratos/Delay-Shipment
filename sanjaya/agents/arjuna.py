@@ -134,21 +134,16 @@ def orchestrate(payload: dict) -> dict:
 
     print("[NIDHI] ML inference...")
     features = {
-        "Days for shipping (real)":      payload.get("days_real",5),
-        "Days for shipment (scheduled)": payload.get("days_scheduled",3),
-        "Benefit per order":             payload.get("benefit_per_order",50),
-        "Sales per customer":            payload.get("sales_per_customer",200),
-        "Order Item Discount Rate":      payload.get("discount_rate",0.1),
-        "Order Item Profit Ratio":       payload.get("profit_ratio",0.05),
-        "Order Item Quantity":           payload.get("quantity",10),
-        "Category Id":                   payload.get("category_id",73),
-        "Shipping_Mode_Encoded":         payload.get("shipping_mode_encoded",0),
-        "Order_Month":                   month
+        "Days for shipment (scheduled)": payload.get("days_scheduled", 3),
+        "Benefit per order":             payload.get("benefit_per_order", 50),
+        "Sales per customer":            payload.get("sales_per_customer", 200),
+        "Category Id":                   payload.get("category_id", 73),
+        "Product Price":                 payload.get("product_price", 100),
+        "Shipping Mode":                 payload.get("shipping_mode", "Standard Class"),
+        "Order Region":                  payload.get("order_region", "Southeast Asia"),
+        "Type":                          payload.get("type", "TRANSFER")
     }
     p_delay, shap_vals, nidhi_meta = get_delay_probability(features)
-    delay_gap = payload.get("days_real",5) - payload.get("days_scheduled",3)
-    if delay_gap > 5:
-        p_delay = min(p_delay*1.15, 0.99)
 
     print("[DARPANA/MARGA/AKASHA] Transport...")
     if mode == "sea":
@@ -169,7 +164,7 @@ def orchestrate(payload: dict) -> dict:
 
     print("[VIVEKA] Customs...")
     customs_risk, viveka_meta = get_customs_risk(
-        payload.get("hs_code","8471"), origin
+        payload.get("hs_code", "8471"), origin, destination
     )
 
     # Non-linear composite
@@ -215,7 +210,8 @@ def orchestrate(payload: dict) -> dict:
             "s_geo":        round(s_geo,4),
             "c_port":       round(c_port,4),
             "customs_risk": round(customs_risk,4),
-            "delay_gap_days": delay_gap
+            "customs_action":               viveka_meta.get("action","Standard clearance"),
+            "expected_customs_delay_hours": viveka_meta.get("expected_customs_delay_hours",0),
         },
         "rule_overrides": overrides,
         "evidence": {

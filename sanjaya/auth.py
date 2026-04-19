@@ -5,13 +5,17 @@ Production-safe implementation using bcrypt and python-jose.
 """
 
 import os
+import random
+import time
+import smtplib
+from email.message import EmailMessage
 from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
-from passlib.context import CryptContext
+import bcrypt
 from pydantic import BaseModel, EmailStr
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthCredentials
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import create_engine, Column, String, DateTime, Integer, text
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
@@ -19,11 +23,12 @@ from sqlalchemy.orm import sessionmaker
 # ── Configuration ────────────────────────────────────────────────────────
 SECRET_KEY = os.getenv("JWT_SECRET_KEY", "your-secret-key-change-in-production")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24h sessions
 ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@sanjaya.local")
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 
 # ── Password hashing context ────────────────────────────────────────────
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Note: Using raw bcrypt instead of passlib to avoid Python 3.11/bcrypt>4 errors
 
 # ── Database setup ──────────────────────────────────────────────────────
 DATABASE_URL = os.getenv(
@@ -45,8 +50,10 @@ class User(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String, unique=True, index=True)
-    hashed_password = Column(String)
-    is_admin = Column(Integer, default=0)  # 1 for admin, 0 for regular user
+    name = Column(String, nullable=True)
+    hashed_password = Column(String, nullable=True)  # nullable for OAuth users
+    provider = Column(String, default="manual")       # manual | google
+    is_admin = Column(Integer, default=0)             # 1=admin, 0=user
     created_at = Column(DateTime, default=datetime.utcnow)
     last_login = Column(DateTime, nullable=True)
 
@@ -81,13 +88,53 @@ class TokenData(BaseModel):
 # ── Password utilities ──────────────────────────────────────────────────
 def hash_password(password: str) -> str:
     """Hash password using bcrypt."""
-    return pwd_context.hash(password)
+    pw_bytes = password.encode('utf-8')
+    salt = bcrypt.gensalt()
+    return bcrypt.hashpw(pw_bytes, salt).decode('utf-8')
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify plain password against hashed password."""
-    return pwd_context.verify(plain_password, hashed_password)
+    if not hashed_password:
+        return False
+    pw_bytes = plain_password.encode('utf-8')
+    hash_bytes = hashed_password.encode('utf-8')
+    try:
+        return bcrypt.checkpw(pw_bytes, hash_bytes)
+    except Exception:
+        return False
 
+# ── MFA Utilities ─────────────────────────────────────────────────────────
+
+otp_store = {}  # { email: {"otp": string, "expires": float} }
+
+def generate_otp() -> str:
+    """Generate a random 4-digit OTP."""
+    return str(random.randint(1000, 9999))
+
+def send_otp_email(to_email: str, otp: str):
+    """Attempt to send the OTP via email, falling back to a mock log if SMTP is unconfigured."""
+    sender = os.getenv("SMTP_EMAIL")
+    password = os.getenv("SMTP_PASSWORD")
+    
+    if not sender or not password:
+        print(f"[MAIL MOCKED] To: {to_email} | OTP: {otp} (No SMTP credentials found in .env)")
+        return
+        
+    msg = EmailMessage()
+    msg.set_content(f"Your SANJAYA verification code is: {otp}\n\nThis code will expire in 5 minutes.\n\nThank you,\nSANJAYA Security")
+    msg['Subject'] = 'SANJAYA - Your Verification Code'
+    msg['From'] = f"SANJAYA Auth <{sender}>"
+    msg['To'] = to_email
+
+    try:
+        server = smtplib.SMTP_SSL('smtp.gmail.com', 465)
+        server.login(sender, password)
+        server.send_message(msg)
+        server.quit()
+        print(f"[MAIL SENT] To: {to_email}")
+    except Exception as e:
+        print(f"[MAIL ERROR] Failed to send to {to_email}: {e}")
 
 # ── JWT utilities ──────────────────────────────────────────────────────
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
@@ -149,18 +196,21 @@ def get_user_by_email(email: str, db=None):
     return None
 
 
-def create_user(email: str, hashed_password: str, is_admin: int = 0):
+def create_user(email: str, hashed_password: str, is_admin: int = 0,
+                name: str = "", provider: str = "manual"):
     """Create a new user in the database."""
     try:
         with engine.connect() as conn:
             conn.execute(
                 text("""
-                    INSERT INTO users (email, hashed_password, is_admin, created_at)
-                    VALUES (:email, :hashed_password, :is_admin, :created_at)
+                    INSERT INTO users (email, name, hashed_password, provider, is_admin, created_at)
+                    VALUES (:email, :name, :hashed_password, :provider, :is_admin, :created_at)
                 """),
                 {
                     "email": email,
+                    "name": name,
                     "hashed_password": hashed_password,
+                    "provider": provider,
                     "is_admin": is_admin,
                     "created_at": datetime.utcnow()
                 }
@@ -186,7 +236,7 @@ def update_last_login(email: str):
 
 
 # ── Authentication dependency ──────────────────────────────────────────
-async def get_current_user(credentials: HTTPAuthCredentials = Depends(security)):
+async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
     """Dependency to verify JWT token and get current user."""
     token = credentials.credentials
     token_data = verify_token(token)
@@ -250,3 +300,53 @@ def validate_email_format(email: str) -> tuple[bool, str]:
     if re.match(pattern, email):
         return True, "Valid email"
     return False, "Invalid email format"
+
+
+# ── Google OAuth ───────────────────────────────────────────────────────
+
+def verify_google_token(id_token_str: str) -> dict:
+    """
+    Verify a Google ID token and return the payload.
+    Raises ValueError on any verification failure.
+    """
+    if not GOOGLE_CLIENT_ID:
+        raise ValueError("GOOGLE_CLIENT_ID is not configured in environment")
+    try:
+        from google.oauth2 import id_token as google_id_token
+        from google.auth.transport import requests as google_requests
+        idinfo = google_id_token.verify_oauth2_token(
+            id_token_str,
+            google_requests.Request(),
+            GOOGLE_CLIENT_ID,
+            clock_skew_in_seconds=10,
+        )
+        if idinfo.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+            raise ValueError("Invalid token issuer")
+        return idinfo
+    except Exception as exc:
+        raise ValueError(f"Google token verification failed: {exc}") from exc
+
+
+def get_or_create_google_user(email: str, name: str) -> dict:
+    """
+    Fetch an existing user by email, or create a new Google-provider account.
+    Returns a user dict compatible with get_user_by_email().
+    """
+    user = get_user_by_email(email)
+    if user:
+        # Stamp the last login
+        update_last_login(email)
+        return user
+
+    # First-time Google login — create account with no password
+    ok = create_user(
+        email=email,
+        hashed_password="",   # Google users never use password login
+        name=name,
+        provider="google",
+        is_admin=1 if email == ADMIN_EMAIL else 0,
+    )
+    if not ok:
+        raise RuntimeError(f"Failed to create Google user: {email}")
+    return get_user_by_email(email)
+

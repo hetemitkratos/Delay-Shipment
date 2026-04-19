@@ -21,3 +21,11 @@ Thumbs.db
 find.py
 list_models.py
 truncate_dashboard.ps1
+
+# Test files
+test_*
+tests/
+
+# Markdown files
+*.md
+!README.md

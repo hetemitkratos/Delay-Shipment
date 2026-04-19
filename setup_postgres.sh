@@ -45,7 +45,6 @@ CREATE TABLE IF NOT EXISTS risk_assessments (
     customs_risk DECIMAL(6,4),
     weather_condition VARCHAR(200),
     geo_headline TEXT,
-    days_real INTEGER,
     days_scheduled INTEGER,
     transport_mode VARCHAR(50) DEFAULT 'sea',
     shap_top_factor VARCHAR(200),

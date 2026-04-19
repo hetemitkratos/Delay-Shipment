@@ -5,6 +5,7 @@ FastAPI backend serving risk assessments + authentication + centralized logging.
 
 import os
 import io
+import time
 from datetime import datetime
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends, status
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
@@ -20,7 +21,10 @@ from agents.brahma import (
     generate_deep_analysis,
     generate_narrative,
     analyze_company_history,
-    enrich_agent_outputs
+    enrich_agent_outputs,
+    generate_structured_recommendation,
+    generate_scenario_analysis,
+    generate_fusion_reasoning,
 )
 from database import save_assessment
 from auth import (
@@ -28,7 +32,9 @@ from auth import (
     hash_password, verify_password, create_access_token,
     get_user_by_email, create_user, update_last_login,
     validate_password_strength, validate_email_format,
-    get_current_user, get_admin_user
+    get_current_user, get_admin_user,
+    verify_google_token, get_or_create_google_user,
+    generate_otp, otp_store, send_otp_email,
 )
 from logger_module import (
     log_info, log_error, log_debug, log_exception,
@@ -59,21 +65,21 @@ class PredictRequest(BaseModel):
     vessel_id: Optional[str] = "N/A"
     transport_mode: Optional[str] = "sea"
     departure_date: Optional[str] = None
-    days_real: Optional[int] = 5
     days_scheduled: Optional[int] = 4
-    month: Optional[int] = 1
     category_id: Optional[int] = 1
-    hs_code: Optional[str] = "0000"
+    product_price: Optional[float] = 100.0
+    shipping_mode: Optional[str] = "Standard Class"
+    order_region: Optional[str] = "Southeast Asia"
+    type: Optional[str] = "TRANSFER"
     benefit_per_order: Optional[float] = 50.0
     sales_per_customer: Optional[float] = 200.0
     quantity: Optional[int] = 2
-    discount_rate: Optional[float] = 0.05
-    profit_ratio: Optional[float] = 0.1
-    shipping_mode_encoded: Optional[int] = 0
+    
+    model_config = {"extra": "allow"}
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────
-def get_history_for_bedrock(limit=10):
+def get_history_for_llm(limit=10):
     try:
         engine_local = create_engine(
             os.getenv("DATABASE_URL",
@@ -102,11 +108,15 @@ _company_history_cache = {}
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page():
-    """Serve the login page."""
+    """Serve the login page with Google Client ID injected."""
     log_info("Login page accessed")
     login_path = os.path.join(os.path.dirname(__file__), "login.html")
-    with open(login_path, "r") as f:
-        return f.read()
+    with open(login_path, "r", encoding="utf-8") as f:
+        html = f.read()
+    # Inject real Google Client ID at runtime (no build step needed)
+    google_client_id = os.getenv("GOOGLE_CLIENT_ID", "")
+    html = html.replace("__GOOGLE_CLIENT_ID__", google_client_id)
+    return HTMLResponse(content=html)
 
 
 @app.post("/auth/register", response_model=Token)
@@ -189,19 +199,24 @@ def login(user: UserLogin):
     
     # Update last login
     update_last_login(user.email)
-    log_info(f"User logged in successfully: {user.email}")
+    log_info(f"Password verified for: {user.email}")
     
-    # Generate token
-    access_token = create_access_token(
-        data={"sub": user.email, "is_admin": db_user.get("is_admin", False)}
-    )
-    
-    return Token(
-        access_token=access_token,
-        token_type="bearer",
-        user_email=user.email,
-        is_admin=db_user.get("is_admin", False)
-    )
+    # Generate OTP
+    otp = generate_otp()
+    otp_store[user.email] = {
+        "otp": otp,
+        "expires": time.time() + 300,  # 5 minutes
+        "is_admin": db_user.get("is_admin", False)
+    }
+
+    send_otp_email(user.email, otp)
+
+    # Return MFA requirement instead of final token
+    return JSONResponse(content={
+        "message": "OTP sent",
+        "mfa_required": True,
+        "email": user.email
+    })
 
 
 @app.get("/auth/me")
@@ -210,9 +225,90 @@ def get_current_user_info(current_user: dict = Depends(get_current_user)):
     log_debug(f"User info accessed: {current_user['email']}")
     return {
         "email": current_user["email"],
+        "name": current_user.get("name") or current_user["email"].split("@")[0],
+        "provider": current_user.get("provider", "manual"),
         "is_admin": current_user.get("is_admin", False),
-        "created_at": "N/A"  # Could add to database
     }
+
+
+@app.post("/auth/google")
+def google_login(data: dict):
+    """
+    Authenticate via Google ID token (from Google Sign-In).
+    Verifies the token with Google's public keys, then issues a SANJAYA JWT.
+    """
+    id_token_str = data.get("token") or data.get("credential", "")
+    if not id_token_str:
+        raise HTTPException(status_code=400, detail="Missing Google ID token")
+
+    try:
+        idinfo = verify_google_token(id_token_str)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail=str(exc))
+
+    email = idinfo.get("email", "")
+    name  = idinfo.get("name", email.split("@")[0])
+
+    if not email:
+        raise HTTPException(status_code=400, detail="Google token has no email")
+
+    try:
+        user = get_or_create_google_user(email, name)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"User provisioning failed: {exc}")
+
+    # Generate OTP
+    otp = generate_otp()
+    otp_store[email] = {
+        "otp": otp,
+        "expires": time.time() + 300,
+        "is_admin": bool(user.get("is_admin"))
+    }
+    
+    send_otp_email(email, otp)
+    
+    
+    return JSONResponse(content={
+        "message": "OTP sent",
+        "mfa_required": True,
+        "email": email
+    })
+
+class VerifyOtpRequest(BaseModel):
+    email: str
+    otp: str
+
+@app.post("/auth/verify-otp")
+def verify_otp(data: VerifyOtpRequest):
+    """Verify 4-digit OTP code before issuing a semantic session."""
+    email = data.email
+    otp = data.otp
+    
+    stored = otp_store.get(email)
+    
+    if not stored:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP session not found")
+        
+    if time.time() > stored["expires"]:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP expired")
+        
+    if stored["otp"] != otp:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OTP")
+        
+    # Success -> issue JWT token
+    access_token = create_access_token(
+        data={"sub": email, "is_admin": stored.get("is_admin", False)}
+    )
+    
+    del otp_store[email]
+    
+    log_info(f"MFA successful & user logged in fully: {email}")
+    return Token(
+        access_token=access_token,
+        token_type="bearer",
+        user_email=email,
+        is_admin=stored.get("is_admin", False)
+    )
 
 
 @app.get("/logs")
@@ -314,26 +410,34 @@ async def nl_predict(request: dict):
             return {"error": "Could not parse input", "input": user_text}
 
         agent_results = orchestrate(parsed)
-        historical = get_history_for_bedrock(10)
+        historical = get_history_for_llm(10)
         company_hist = _company_history_cache.get("latest")
         deep_analysis = generate_deep_analysis(
             agent_results, parsed, historical, company_hist
         )
         narrative = generate_narrative(agent_results, deep_analysis)
         agent_enrichment = enrich_agent_outputs(agent_results, parsed)
+        structured_rec  = generate_structured_recommendation(agent_results, parsed)
+        scenario_sim    = generate_scenario_analysis(agent_results, parsed)
+        fusion_analysis = generate_fusion_reasoning(agent_results)
         save_assessment(agent_results, parsed)
-        
+
         log_info("NL predict completed successfully")
 
         return {
             **agent_results,
-            "input_text": user_text,
-            "parsed_payload": parsed,
-            "bedrock_analysis": deep_analysis,
+            "input_text":          user_text,
+            "parsed_payload":      parsed,
+            "deep_analysis":       deep_analysis,        # primary key
+            "bedrock_analysis":    deep_analysis,        # legacy alias — remove after demo
             "executive_narrative": narrative,
-            "agent_enrichment": agent_enrichment,
+            "agent_enrichment":    agent_enrichment,
+            "brahma_analysis":     structured_rec,
+            "scenario_analysis":   scenario_sim,
+            "fusion_reasoning":    fusion_analysis,
             "company_history_loaded": company_hist is not None,
-            "brahma_powered": True
+            "brahma_powered":      True,
+            "llm_powered":         True,
         }
     except Exception as e:
         log_exception("NL predict error", e)
@@ -347,26 +451,60 @@ async def nl_predict(request: dict):
 @app.post("/predict/enhanced")
 async def predict_enhanced(payload: dict):
     agent_results = orchestrate(payload)
-    historical = get_history_for_bedrock(10)
+    historical = get_history_for_llm(10)
     company_hist = _company_history_cache.get("latest")
     deep_analysis = generate_deep_analysis(
         agent_results, payload, historical, company_hist
     )
-    narrative = generate_narrative(agent_results, deep_analysis)
+    narrative        = generate_narrative(agent_results, deep_analysis)
     agent_enrichment = enrich_agent_outputs(agent_results, payload)
+    # ── BRAHMA-powered intelligence layers ────────────────────────────────
+    structured_rec  = generate_structured_recommendation(agent_results, payload)
+    scenario_sim    = generate_scenario_analysis(agent_results, payload)
+    fusion_analysis = generate_fusion_reasoning(agent_results)
     save_assessment(agent_results, payload)
 
     return {
         **agent_results,
-        "bedrock_analysis": deep_analysis,
-        "executive_narrative": narrative,
-        "agent_enrichment": agent_enrichment,
-        "company_history_loaded": company_hist is not None,
-        "brahma_powered": True
+        "deep_analysis":            deep_analysis,        # primary key
+        "bedrock_analysis":         deep_analysis,        # legacy alias — remove after demo
+        "executive_narrative":      narrative,
+        "agent_enrichment":         agent_enrichment,
+        "brahma_analysis":          structured_rec,
+        "scenario_analysis":        scenario_sim,
+        "fusion_reasoning":         fusion_analysis,
+        "company_history_loaded":   company_hist is not None,
+        "brahma_powered":           True,
+        "llm_powered":              True,
     }
 
 
-# ── ENDPOINT: Upload Company CSV/Excel ─────────────
+# ── ENDPOINT: BRAHMA Scenario Simulation ──────────────────
+@app.post("/brahma/scenario")
+async def brahma_scenario(request: dict):
+    """
+    Run mitigation scenario simulation on a previous assessment result.
+    Payload: { "agent_results": {...}, "payload": {...} }
+    """
+    try:
+        agent_results = request.get("agent_results", {})
+        req_payload   = request.get("payload", {})
+        if not agent_results:
+            raise HTTPException(status_code=400, detail="agent_results required")
+        scenarios = generate_scenario_analysis(agent_results, req_payload)
+        rec       = generate_structured_recommendation(agent_results, req_payload)
+        return {
+            "scenario_analysis":   scenarios,
+            "brahma_analysis":     rec,
+            "brahma_powered":      True,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log_exception("Scenario simulation error", exc)
+        raise HTTPException(status_code=500, detail="Scenario simulation failed")
+
+# ── ENDPOINT: Upload Company CSV/Excel ────────────────
 @app.post("/upload/history")
 async def upload_company_history(file: UploadFile = File(...)):
     """
@@ -425,14 +563,14 @@ async def get_company_history():
 @app.post("/chat")
 async def chat(request: dict):
     try:
-        from agents.brahma import call_bedrock
+        from agents.brahma import call_llm_chain
         message = request.get("message", "")
         if not message:
             log_warning("Chat called with empty message")
             return {"response": "", "brahma_powered": False}
         
         log_info(f"Chat message: {message[:50]}...")
-        history = get_history_for_bedrock(5)
+        history = get_history_for_llm(5)
         company = _company_history_cache.get("latest", {})
 
         hist_str = "\n".join([
@@ -452,7 +590,7 @@ Recent DB assessments: {hist_str}
 Answer logistics questions expertly and concisely.
 Today: {datetime.now().strftime('%Y-%m-%d')}"""
 
-        response = call_bedrock(message, system, max_tokens=400)
+        response = call_llm_chain(message, system, max_tokens=400)
         log_info("Chat response generated")
         return {
             "response": response or "Connection issue. Please retry.",

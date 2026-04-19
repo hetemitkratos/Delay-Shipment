@@ -32,7 +32,6 @@ class RiskAssessment(Base):
     customs_risk = Column(Float)
     weather_condition = Column(String(200))
     geo_headline = Column(Text)
-    days_real = Column(Integer)
     days_scheduled = Column(Integer)
     transport_mode = Column(String(50), default="sea")
     shap_top_factor = Column(String(200))
@@ -62,7 +61,6 @@ def save_assessment(result: dict, payload: dict):
             customs_risk=result["breakdown"].get("customs_risk"),
             weather_condition=result["evidence"]["weather"].get("condition"),
             geo_headline=result["evidence"]["geopolitics"].get("top_headline"),
-            days_real=payload.get("days_real"),
             days_scheduled=payload.get("days_scheduled"),
             transport_mode=payload.get("transport_mode", "sea")
         )

@@ -13,11 +13,17 @@ langgraph
 psycopg2-binary
 sqlalchemy
 python-multipart
-openai
+google-generativeai
 pyjwt
 cryptography
 passlib[bcrypt]
 python-jose[cryptography]
+
+# Deploy specific
+gunicorn
+uvicorn[standard]
+# LLM Providers
+openai
 python-json-logger
 prometheus-client
 jaeger-client

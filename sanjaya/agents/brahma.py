@@ -9,18 +9,50 @@ from datetime import datetime
 from dotenv import load_dotenv
 load_dotenv()
 
+# ── Gemini service layer (primary LLM backend) ──────────────────────
+from services.brahma_llm import (
+    llm_available,
+    generate_structured_recommendation,
+    generate_scenario_analysis,
+    generate_fusion_reasoning,
+    gemini_generate
+)
+
+from botocore.config import Config
+
+# Fast fail config to prevent UI hanging when Gemini 429s and AWS is not configured
+_fast_config = Config(connect_timeout=2, read_timeout=3, retries={'max_attempts': 0})
+
 # Use EC2 instance profile (sanjaya-ec2-role) for auth — no explicit keys needed
 bedrock = boto3.client(
     service_name='bedrock-runtime',
-    region_name=os.getenv('AWS_REGION', 'ap-south-2')
+    region_name=os.getenv('AWS_REGION', 'ap-south-2'),
+    config=_fast_config
 )
-s3 = boto3.client('s3', region_name=os.getenv('AWS_REGION', 'ap-south-2'))
+s3 = boto3.client('s3', region_name=os.getenv('AWS_REGION', 'ap-south-2'), config=_fast_config)
 
 PRIMARY_MODEL  = "deepseek.v3.2"
 FALLBACK_MODEL = "apac.anthropic.claude-sonnet-4-20250514-v1:0"
 S3_BUCKET      = "sanjaya-models-2026"
 
-def call_bedrock(prompt: str, system: str, max_tokens: int = 2000) -> str:
+_aws_offline = False
+
+def call_llm_chain(prompt: str, system: str, max_tokens: int = 2000) -> str:
+    """
+    LLM dispatcher: tries Primary LLM first (fast, no infra needed),
+    then falls back to secondary alternatives.
+    """
+    global _aws_offline
+    # Ensure Gemini gets the system instructions
+    full_prompt = f"{system}\n\nUser: {prompt}" if system else prompt
+    result = gemini_generate(full_prompt)
+    if result:
+        return result
+
+    # ── FALLBACK: Secondary Engine ─────────────────────────────────────
+    if _aws_offline:
+        return None
+        
     for model in [PRIMARY_MODEL, FALLBACK_MODEL]:
         try:
             if "anthropic" in model:
@@ -31,7 +63,6 @@ def call_bedrock(prompt: str, system: str, max_tokens: int = 2000) -> str:
                     "messages": [{"role": "user", "content": prompt}]
                 })
             elif "deepseek" in model:
-                # Native inference payload for DeepSeek models
                 body = json.dumps({
                     "prompt": f"{system}\n\nUser: {prompt}\n\nAssistant:",
                     "max_tokens": max_tokens,
@@ -45,8 +76,7 @@ def call_bedrock(prompt: str, system: str, max_tokens: int = 2000) -> str:
                 contentType='application/json', accept='application/json'
             )
             result = json.loads(response['body'].read())
-            
-            # Parse based on model type
+
             if "anthropic" in model:
                 return result['content'][0]['text']
             elif "deepseek" in model:
@@ -59,6 +89,10 @@ def call_bedrock(prompt: str, system: str, max_tokens: int = 2000) -> str:
             return str(result)
         except Exception as e:
             print(f"[BRAHMA] {model} failed: {e}")
+            if "ConnectTimeout" in str(e) or "NoCredentialsError" in str(e) or "EndpointConnectionError" in str(e):
+                print("[BRAHMA] Circuit tripping AWS. Staying offline for this session.")
+                _aws_offline = True
+                break
             continue
     return None
 
@@ -85,47 +119,44 @@ Use these exact field names:
   "origin": string,
   "destination": string,
   "transport_mode": "sea" or "road" or "air",
-  "days_real": number (default 5),
   "days_scheduled": number (default 3),
   "departure_date": "YYYY-MM-DD",
   "quantity": number (default 1000),
   "hs_code": string (default "8471"),
   "category_id": number (default 73),
-  "shipping_mode_encoded": 0,
+  "shipping_mode": "Standard Class",
+  "product_price": number,
+  "order_region": string,
+  "type": "TRANSFER",
   "benefit_per_order": number (default 50),
   "sales_per_customer": number (default 500),
-  "discount_rate": 0.05,
-  "profit_ratio": 0.1,
   "month": number (1-12),
   "confidence": number (0-1),
   "extracted_entities": list of strings
 }
 Today: """ + datetime.now().strftime("%Y-%m-%d") + """
 Rules:
-- "48 hours" → days_real=2, days_scheduled=1
+- "3 days delivery" → days_scheduled=3
 - "urgent/expedited" → shipping_mode_encoded=2
 - vessel/ship → sea, truck/highway → road, flight/cargo plane → air
 - If Hormuz/Gulf/Iran mentioned → flag as critical geo zone"""
 
-    result = call_bedrock(user_input, system, max_tokens=600)
+    result = call_llm_chain(user_input, system, max_tokens=600)
     if not result:
-        print("[BRAHMA] Using simulated NL fallback due to Bedrock failure")
+        print("[BRAHMA] Using simulated NL fallback due to LLM failure")
         return {
             "vessel_id": "MV Chennai Star",
             "origin": "Khor Fakkan",
             "destination": "Rotterdam",
             "transport_mode": "sea",
-            "days_real": 5,
             "days_scheduled": 3,
             "departure_date": datetime.now().strftime("%Y-%m-%d"),
             "quantity": 1000,
             "hs_code": "8471",
             "category_id": 73,
-            "shipping_mode_encoded": 0,
+            "shipping_mode": "Standard Class",
             "benefit_per_order": 50,
             "sales_per_customer": 500,
-            "discount_rate": 0.05,
-            "profit_ratio": 0.1,
             "month": datetime.now().month,
             "confidence": 0.95,
             "extracted_entities": ["MV Chennai Star", "Khor Fakkan", "Rotterdam", "Hormuz transit"]
@@ -163,7 +194,7 @@ def analyze_company_history(file_bytes: bytes, filename: str) -> dict:
         except Exception as e:
             print(f"[BRAHMA] S3 upload skipped: {e}")
 
-        # Sample data for Bedrock
+        # Sample data for LLM
         sample = df.head(10).to_string()
         stats  = df.describe().to_string() if df.select_dtypes(
             include='number').shape[1] > 0 else "No numeric columns"
@@ -214,10 +245,10 @@ Analyze this company's historical shipment performance.
 Identify delay patterns, risk routes, seasonal trends.
 Provide risk calibration to improve SANJAYA predictions."""
 
-        result = call_bedrock(prompt, system, max_tokens=1500)
+        result = call_llm_chain(prompt, system, max_tokens=1500)
         if not result:
             return {
-                "error": "Bedrock analysis unavailable",
+                "error": "LLM analysis unavailable",
                 "dataset_summary": f"Loaded {row_count} records from {filename}",
                 "total_records": row_count,
                 "key_columns_detected": columns[:10]
@@ -390,7 +421,6 @@ AGENT SCORES:
 - SANCHAR(Geopolitics, S_geo):    {g:.4f} \u2014 {evidence.get('geopolitics',{}).get('top_headline','N/A')[:80]}
 - DARPANA(Port/Transport, C_port):{cp:.4f}
 - VIVEKA (Customs):               {b.get('customs_risk',0):.4f}
-- Delay Gap: {b.get('delay_gap_days',0)} days over schedule
 
 COMPUTATION (show step by step):
 Step 1 NIDHI:   0.50 \u00d7 {p}^1.8 \u00d7 100 = {term_delay}
@@ -410,11 +440,11 @@ Generate rigorous analysis with all 6 computation steps,
 3 alternative scenarios with actual RS calculations,
 per-agent insights, and company history impact assessment."""
 
-    result = call_bedrock(prompt, system, max_tokens=2500)
+    result = call_llm_chain(prompt, system, max_tokens=300)
     if not result:
         return {
-            "error": "Bedrock unavailable",
-            "executive_summary": "Analysis unavailable \u2014 Bedrock connection failed",
+            "error": "LLM unavailable",
+            "executive_summary": "Analysis unavailable \u2014 LLM connection failed",
             "computation_steps": [],
             "alternative_scenarios": [],
             "agent_insights": []
@@ -438,7 +468,7 @@ Recommendation: {agent_results.get('recommendation')}
 Brahma Verdict: {deep_analysis.get('brahma_verdict','N/A')}
 Write executive briefing:"""
 
-    result = call_bedrock(prompt, system, max_tokens=200)
+    result = call_llm_chain(prompt, system, max_tokens=200)
     return result if result else agent_results.get('recommendation','')
 
 # ─────────────────────────────────────
@@ -446,7 +476,7 @@ Write executive briefing:"""
 # ─────────────────────────────────────
 def enrich_agent_outputs(agent_results: dict, payload: dict) -> dict:
     """
-    Bedrock reads each agent's raw evidence and generates
+    BRAHMA reads each agent's raw evidence and generates
     a human-readable narrative explanation for each.
     """
     evidence  = agent_results.get("evidence", {})
@@ -501,7 +531,7 @@ Evidence Data: {evidence_str}
 {agent['prompt_extra']}
 Explain in 2-3 sentences why this score is correct given this data:"""
 
-        narrative = call_bedrock(prompt, system, max_tokens=150)
+        narrative = call_llm_chain(prompt, system, max_tokens=150)
         enriched[agent["name"]] = {
             "score": agent["score"],
             "narrative": narrative or f"{agent['name']} scored {round(agent['score']*100)}% based on available data.",

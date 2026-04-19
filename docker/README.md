@@ -143,11 +143,10 @@ curl -X POST http://localhost:8000/predict `
   -H "Content-Type: application/json" `
   -d @"
 {
-  "origin": "Mumbai",
+  "vessel_id": "MV-CHENNAI-STAR",
+  "origin": "Khor Fakkan",
   "destination": "Rotterdam",
-  "vessel_id": "TEST-VESSEL",
-  "days_real": 8,
-  "days_scheduled": 5
+  "days_scheduled": 3
 }
 "@
 # Expected: Full risk_score, risk_level, breakdown{}, evidence{}

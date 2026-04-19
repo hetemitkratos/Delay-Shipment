@@ -30,11 +30,11 @@ services:
       # Persist data between container restarts
       - postgres_data:/var/lib/postgresql/data
       # Initialize schema on first run
-      - ./setup_postgres.sh:/docker-entrypoint-initdb.d/setup.sh
+      - ./docker_init.sql:/docker-entrypoint-initdb.d/init.sql
     networks:
       - sanjaya-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-sanjaya_user}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-sanjaya_user} -d ${DB_NAME:-sanjaya_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -61,6 +61,19 @@ services:
       AWS_REGION: ${AWS_REGION:-ap-south-2}
       OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY}
       NEWSCATCHER_API_KEY: ${NEWSCATCHER_API_KEY}
+
+      # LLM Keys — BRAHMA intelligence (read from .env)
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY}
+      
+      # Authentication
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      
+      # SMTP Email for MFA
+      SMTP_EMAIL: ${SMTP_EMAIL}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
       
       # Optional: Override for Docker environment
       ENVIRONMENT: docker-dev

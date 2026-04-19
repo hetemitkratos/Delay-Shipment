@@ -1,452 +1,596 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SANJAYA — Login</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SANJAYA — Sign In</title>
+  <meta name="description" content="Sign in to SANJAYA Shipment Risk Intelligence Platform">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Symbols+Outlined" rel="stylesheet">
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
+  <!-- Google Identity Services -->
+  <script src="https://accounts.google.com/gsi/client" async defer onload="if(typeof initGoogle === 'function') initGoogle()"></script>
 
-        .login-container {
-            background: white;
-            padding: 2.5rem;
-            border-radius: 12px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-            width: 100%;
-            max-width: 420px;
-        }
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-        .logo {
-            text-align: center;
-            margin-bottom: 2rem;
-        }
+    :root {
+      --bg:        #0a0f1e;
+      --card:      rgba(255,255,255,0.04);
+      --border:    rgba(255,255,255,0.10);
+      --accent:    #7c6cff;
+      --accent2:   #4fa3ff;
+      --text:      #f0f4ff;
+      --muted:     rgba(240,244,255,0.45);
+      --danger:    #ff5f72;
+      --success:   #34d399;
+      --radius:    16px;
+    }
 
-        .logo h1 {
-            color: #667eea;
-            font-size: 2rem;
-            margin-bottom: 0.5rem;
-        }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      position: relative;
+      overflow: hidden;
+    }
 
-        .logo p {
-            color: #666;
-            font-size: 0.9rem;
-        }
+    /* Animated background orbs */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(120px);
+      opacity: 0.25;
+      pointer-events: none;
+      animation: drift 12s ease-in-out infinite alternate;
+    }
+    body::before {
+      width: 500px; height: 500px;
+      background: radial-gradient(circle, #7c6cff, transparent);
+      top: -100px; left: -100px;
+    }
+    body::after {
+      width: 400px; height: 400px;
+      background: radial-gradient(circle, #4fa3ff, transparent);
+      bottom: -120px; right: -80px;
+      animation-delay: -6s;
+    }
+    @keyframes drift {
+      from { transform: translate(0, 0) scale(1); }
+      to   { transform: translate(40px, 30px) scale(1.1); }
+    }
 
-        .form-group {
-            margin-bottom: 1.5rem;
-        }
+    /* Card */
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 40px;
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      box-shadow: 0 32px 80px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08);
+      position: relative;
+      z-index: 1;
+      animation: slideUp 0.5s ease;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to   { transform: translateY(0);    opacity: 1; }
+    }
 
-        label {
-            display: block;
-            margin-bottom: 0.5rem;
-            color: #333;
-            font-weight: 500;
-            font-size: 0.95rem;
-        }
+    /* Logo */
+    .logo { text-align: center; margin-bottom: 32px; }
+    .logo-icon {
+      width: 56px; height: 56px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 14px;
+      display: inline-flex; align-items: center; justify-content: center;
+      margin-bottom: 12px;
+      box-shadow: 0 8px 24px rgba(124,108,255,0.4);
+    }
+    .logo-icon span { font-size: 28px; color: #fff; }
+    .logo h1 { font-size: 22px; font-weight: 800; color: var(--text); letter-spacing: -0.5px; }
+    .logo p  { font-size: 13px; color: var(--muted); margin-top: 4px; }
 
-        input {
-            width: 100%;
-            padding: 0.75rem;
-            font-size: 1rem;
-            border: 2px solid #e0e0e0;
-            border-radius: 6px;
-            transition: border-color 0.3s;
-        }
+    /* Tabs */
+    .tabs {
+      display: flex;
+      background: rgba(255,255,255,0.05);
+      border-radius: 10px;
+      padding: 4px;
+      margin-bottom: 28px;
+    }
+    .tab {
+      flex: 1; padding: 9px; font-size: 13px; font-weight: 600;
+      border: none; background: transparent; color: var(--muted);
+      border-radius: 8px; cursor: pointer; transition: all 0.2s;
+    }
+    .tab.active {
+      background: rgba(124,108,255,0.25);
+      color: var(--text);
+      box-shadow: 0 2px 8px rgba(124,108,255,0.2);
+    }
 
-        input:focus {
-            outline: none;
-            border-color: #667eea;
-            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
-        }
+    /* Google button */
+    .google-btn {
+      width: 100%; padding: 11px 16px;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      background: #fff; color: #1f2937; font-size: 14px; font-weight: 600;
+      border: none; border-radius: 10px; cursor: pointer;
+      transition: all 0.2s; box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+    .google-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,0,0,0.2); }
+    .google-btn:active { transform: translateY(0); }
+    .google-btn img { width: 20px; height: 20px; }
 
-        .button-group {
-            display: flex;
-            gap: 1rem;
-            margin-top: 2rem;
-        }
+    /* Divider */
+    .divider {
+      display: flex; align-items: center; gap: 12px;
+      margin: 22px 0; color: var(--muted); font-size: 12px;
+    }
+    .divider::before, .divider::after {
+      content: ''; flex: 1; height: 1px; background: var(--border);
+    }
 
-        button {
-            flex: 1;
-            padding: 0.75rem;
-            font-size: 1rem;
-            font-weight: 600;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            transition: all 0.3s;
-        }
+    /* Form */
+    .field { margin-bottom: 18px; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 7px; letter-spacing: 0.3px; text-transform: uppercase; }
 
-        .btn-login {
-            background: #667eea;
-            color: white;
-        }
+    input[type=email], input[type=password], input[type=text] {
+      width: 100%; padding: 11px 14px;
+      background: rgba(255,255,255,0.06);
+      border: 1.5px solid var(--border);
+      border-radius: 10px; color: var(--text); font-size: 14px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      outline: none; font-family: inherit;
+    }
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(124,108,255,0.15);
+    }
+    input.error-field { border-color: var(--danger); }
+    input::placeholder { color: rgba(240,244,255,0.25); }
 
-        .btn-login:hover {
-            background: #5568d3;
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
-        }
+    .field-err { font-size: 12px; color: var(--danger); margin-top: 5px; display: none; }
 
-        .btn-register {
-            background: transparent;
-            color: #667eea;
-            border: 2px solid #667eea;
-        }
+    /* Password strength */
+    .strength-bar { height: 3px; border-radius: 2px; background: var(--border); margin-top: 8px; overflow: hidden; }
+    .strength-fill { height: 100%; width: 0; border-radius: 2px; transition: width 0.3s, background 0.3s; }
+    .strength-label { font-size: 11px; color: var(--muted); margin-top: 5px; }
 
-        .btn-register:hover {
-            background: #f5f5f5;
-        }
+    /* Req list */
+    .req-list { list-style: none; margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+    .req-list li {
+      font-size: 11px; color: var(--muted); display: flex; align-items: center; gap-y: 2px;
+      transition: color 0.2s;
+    }
+    .req-list li::before { content: '✗ '; color: var(--danger); margin-right: 4px; }
+    .req-list li.ok { color: var(--success); }
+    .req-list li.ok::before { content: '✓ '; color: var(--success); }
 
-        .error {
-            color: #e74c3c;
-            font-size: 0.9rem;
-            margin-top: 0.25rem;
-            display: none;
-        }
+    /* Submit button */
+    .submit-btn {
+      width: 100%; padding: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; font-size: 14px; font-weight: 700;
+      border: none; border-radius: 10px; cursor: pointer;
+      margin-top: 6px; transition: all 0.2s;
+      box-shadow: 0 4px 16px rgba(124,108,255,0.35);
+      letter-spacing: 0.2px;
+    }
+    .submit-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(124,108,255,0.45); }
+    .submit-btn:disabled { opacity: 0.6; cursor: default; transform: none; }
 
-        .success {
-            background: #d4edda;
-            color: #155724;
-            padding: 1rem;
-            border-radius: 6px;
-            margin-bottom: 1rem;
-            display: none;
-        }
+    /* Toast */
+    .toast {
+      position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-80px);
+      background: #1a2040; border: 1px solid var(--border);
+      color: var(--text); font-size: 13px; font-weight: 500;
+      padding: 12px 20px; border-radius: 10px;
+      display: flex; align-items: center; gap: 8px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+      transition: transform 0.35s cubic-bezier(0.34,1.56,0.64,1); z-index: 999;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .toast.success { border-color: rgba(52,211,153,0.4); }
+    .toast.error   { border-color: rgba(255,95,114,0.4); }
+    .toast-icon { font-size: 18px; }
+    .toast.success .toast-icon { color: var(--success); }
+    .toast.error   .toast-icon { color: var(--danger); }
 
-        .tabs {
-            display: flex;
-            gap: 1rem;
-            margin-bottom: 2rem;
-            border-bottom: 2px solid #e0e0e0;
-        }
+    /* Footer */
+    .footer { text-align: center; margin-top: 28px; font-size: 12px; color: var(--muted); }
+    .footer a { color: rgba(124,108,255,0.8); text-decoration: none; }
+    .footer a:hover { color: var(--accent); }
 
-        .tab {
-            padding: 0.75rem 1rem;
-            background: none;
-            border: none;
-            cursor: pointer;
-            font-weight: 600;
-            color: #999;
-            transition: all 0.3s;
-            border-bottom: 3px solid transparent;
-            margin-bottom: -2px;
-        }
+    /* Spinner */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spin { display: inline-block; animation: spin 0.8s linear infinite; }
 
-        .tab.active {
-            color: #667eea;
-            border-bottom-color: #667eea;
-        }
-
-        .form-section {
-            display: none;
-        }
-
-        .form-section.active {
-            display: block;
-        }
-
-        .password-strength {
-            margin-top: 0.5rem;
-            padding: 0.5rem;
-            border-radius: 4px;
-            font-size: 0.85rem;
-            display: none;
-        }
-
-        .strength-weak {
-            background: #ffebee;
-            color: #d32f2f;
-        }
-
-        .strength-medium {
-            background: #fff3e0;
-            color: #f57c00;
-        }
-
-        .strength-strong {
-            background: #e8f5e9;
-            color: #388e3c;
-        }
-
-        .requirements {
-            font-size: 0.85rem;
-            margin-top: 0.75rem;
-            padding: 0.75rem;
-            background: #f5f5f5;
-            border-radius: 4px;
-            display: none;
-        }
-
-        .requirement {
-            margin: 0.25rem 0;
-            display: flex;
-            align-items: center;
-        }
-
-        .requirement::before {
-            content: "✗ ";
-            color: #d32f2f;
-            margin-right: 0.5rem;
-        }
-
-        .requirement.met::before {
-            content: "✓ ";
-            color: #388e3c;
-        }
-
-        .requirement.met {
-            color: #388e3c;
-        }
-    </style>
+    /* Hide utility */
+    .hidden { display: none !important; }
+  </style>
 </head>
 <body>
-    <div class="login-container">
-        <div class="logo">
-            <h1>🚢 SANJAYA</h1>
-            <p>Shipment Risk Intelligence Platform</p>
-        </div>
 
-        <div class="success" id="successMsg"></div>
+<!-- Toast notification -->
+<div class="toast" id="toast">
+  <span class="material-symbols-outlined toast-icon" id="toast-icon">check_circle</span>
+  <span id="toast-msg"></span>
+</div>
 
-        <div class="tabs">
-            <button class="tab active" onclick="switchTab('login')">Login</button>
-            <button class="tab" onclick="switchTab('register')">Register</button>
-        </div>
-
-        <!-- LOGIN FORM -->
-        <div id="login-form" class="form-section active">
-            <form onsubmit="handleLogin(event)">
-                <div class="form-group">
-                    <label for="login-email">Email Address</label>
-                    <input type="email" id="login-email" name="email" required>
-                    <div class="error" id="login-email-error"></div>
-                </div>
-
-                <div class="form-group">
-                    <label for="login-password">Password</label>
-                    <input type="password" id="login-password" name="password" required>
-                    <div class="error" id="login-password-error"></div>
-                </div>
-
-                <div class="button-group">
-                    <button type="submit" class="btn-login">Login</button>
-                </div>
-            </form>
-        </div>
-
-        <!-- REGISTER FORM -->
-        <div id="register-form" class="form-section">
-            <form onsubmit="handleRegister(event)">
-                <div class="form-group">
-                    <label for="register-email">Email Address</label>
-                    <input type="email" id="register-email" name="email" required>
-                    <div class="error" id="register-email-error"></div>
-                </div>
-
-                <div class="form-group">
-                    <label for="register-password">Password</label>
-                    <input type="password" id="register-password" name="password" required oninput="checkPasswordStrength()">
-                    <div class="error" id="register-password-error"></div>
-                    <div class="password-strength" id="password-strength"></div>
-                    <div class="requirements" id="password-requirements">
-                        <div class="requirement" id="req-length">At least 8 characters</div>
-                        <div class="requirement" id="req-upper">At least one uppercase letter</div>
-                        <div class="requirement" id="req-digit">At least one digit</div>
-                        <div class="requirement" id="req-special">At least one special character</div>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label for="register-confirm">Confirm Password</label>
-                    <input type="password" id="register-confirm" name="confirm" required>
-                    <div class="error" id="register-confirm-error"></div>
-                </div>
-
-                <div class="button-group">
-                    <button type="submit" class="btn-login">Register</button>
-                </div>
-            </form>
-        </div>
+<div class="card">
+  <!-- Logo -->
+  <div class="logo">
+    <div class="logo-icon">
+      <span class="material-symbols-outlined">sailing</span>
     </div>
+    <h1>SANJAYA</h1>
+    <p>Shipment Risk Intelligence Platform</p>
+  </div>
 
-    <script>
-        function switchTab(tab) {
-            // Hide all forms
-            document.getElementById('login-form').classList.remove('active');
-            document.getElementById('register-form').classList.remove('active');
-            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-            
-            // Show selected form
-            if (tab === 'login') {
-                document.getElementById('login-form').classList.add('active');
-                document.querySelectorAll('.tab')[0].classList.add('active');
-            } else {
-                document.getElementById('register-form').classList.add('active');
-                document.querySelectorAll('.tab')[1].classList.add('active');
-            }
-        }
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" id="tab-login" onclick="switchTab('login')">Sign In</button>
+    <button class="tab" id="tab-register" onclick="switchTab('register')">Create Account</button>
+  </div>
 
-        function clearErrors() {
-            document.querySelectorAll('.error').forEach(el => {
-                el.textContent = '';
-                el.style.display = 'none';
-            });
-        }
+  <!-- Google Sign-In -->
+  <button class="google-btn" onclick="triggerGoogleLogin()" id="google-btn">
+    <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google">
+    Continue with Google
+  </button>
 
-        function showError(elementId, message) {
-            const el = document.getElementById(elementId);
-            el.textContent = message;
-            el.style.display = 'block';
-        }
+  <!-- Invisible GIS div — needed for the token callback -->
+  <div id="g_id_onload"
+       data-callback="handleGoogleCredential"
+       data-auto_prompt="false">
+  </div>
 
-        function checkPasswordStrength() {
-            const password = document.getElementById('register-password').value;
-            const strengthEl = document.getElementById('password-strength');
-            const reqEl = document.getElementById('password-requirements');
-            
-            if (!password) {
-                strengthEl.style.display = 'none';
-                reqEl.style.display = 'none';
-                return;
-            }
+  <div class="divider" id="divider-or">or</div>
 
-            reqEl.style.display = 'block';
-            strengthEl.style.display = 'block';
+  <!-- ─── LOGIN FORM ─────────────────────────── -->
+  <div id="panel-login">
+    <form id="form-login" onsubmit="handleLogin(event)" novalidate>
+      <div class="field">
+        <label for="login-email">Email</label>
+        <input type="email" id="login-email" placeholder="you@company.com" autocomplete="email">
+        <p class="field-err" id="err-login-email"></p>
+      </div>
+      <div class="field">
+        <label for="login-password">Password</label>
+        <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password">
+        <p class="field-err" id="err-login-password"></p>
+      </div>
+      <button type="submit" class="submit-btn" id="btn-login">Sign In</button>
+    </form>
+  </div>
 
-            // Check requirements
-            const hasLength = password.length >= 8;
-            const hasUpper = /[A-Z]/.test(password);
-            const hasDigit = /[0-9]/.test(password);
-            const hasSpecial = /[!@#$%^&*()_+\-=\[\]{}|;:,.<>?]/.test(password);
+  <!-- ─── REGISTER FORM ──────────────────────── -->
+  <div id="panel-register" class="hidden">
+    <form id="form-register" onsubmit="handleRegister(event)" novalidate>
+      <div class="field">
+        <label for="reg-name">Full Name</label>
+        <input type="text" id="reg-name" placeholder="Jane Smith" autocomplete="name">
+      </div>
+      <div class="field">
+        <label for="reg-email">Email</label>
+        <input type="email" id="reg-email" placeholder="you@company.com" autocomplete="email">
+        <p class="field-err" id="err-reg-email"></p>
+      </div>
+      <div class="field">
+        <label for="reg-password">Password</label>
+        <input type="password" id="reg-password" placeholder="Min 8 chars" autocomplete="new-password"
+               oninput="checkStrength(this.value)">
+        <div class="strength-bar"><div class="strength-fill" id="strength-fill"></div></div>
+        <p class="strength-label" id="strength-label"></p>
+        <ul class="req-list" id="req-list">
+          <li id="req-len">At least 8 chars</li>
+          <li id="req-up">Uppercase letter</li>
+          <li id="req-num">Number</li>
+          <li id="req-sym">Special character</li>
+        </ul>
+        <p class="field-err" id="err-reg-password"></p>
+      </div>
+      <div class="field">
+        <label for="reg-confirm">Confirm Password</label>
+        <input type="password" id="reg-confirm" placeholder="Repeat password" autocomplete="new-password">
+        <p class="field-err" id="err-reg-confirm"></p>
+      </div>
+      <button type="submit" class="submit-btn" id="btn-register">Create Account</button>
+    </form>
+    </form>
+  </div>
 
-            updateRequirement('req-length', hasLength);
-            updateRequirement('req-upper', hasUpper);
-            updateRequirement('req-digit', hasDigit);
-            updateRequirement('req-special', hasSpecial);
+  <!-- ─── OTP VERIFICATION FORM ──────────────── -->
+  <div id="panel-otp" class="hidden">
+    <div style="text-align:center; margin-bottom: 20px;">
+      <span class="material-symbols-outlined" style="font-size: 48px; color: var(--primary);">verified_user</span>
+      <h2 style="margin-top: 10px; font-family: 'Space Grotesk', sans-serif;">2-Step Verification</h2>
+      <p style="font-size: 13px; color: var(--secondary); margin-top: 5px;">
+        Enter the 4-digit verification code sent to your account (Check console logs).
+      </p>
+    </div>
+    <form id="form-otp" onsubmit="handleVerifyOtp(event)" novalidate>
+      <div class="field">
+        <label for="otp-code">Verification Code</label>
+        <input type="text" id="otp-code" placeholder="____" maxlength="4" autocomplete="one-time-code" style="text-align: center; letter-spacing: 0.5em; font-size: 20px; font-family: monospace;">
+        <p class="field-err" id="err-otp"></p>
+      </div>
+      <button type="submit" class="submit-btn" id="btn-otp">Verify & Sign In</button>
+      <button type="button" class="submit-btn" style="background: transparent; border: 1px solid var(--border); color: var(--on-surface); margin-top: 10px;" onclick="window.location.reload()">Cancel</button>
+    </form>
+  </div>
+</div>
 
-            // Determine strength
-            const score = [hasLength, hasUpper, hasDigit, hasSpecial].filter(Boolean).length;
-            
-            strengthEl.classList.remove('strength-weak', 'strength-medium', 'strength-strong');
-            
-            if (score <= 1) {
-                strengthEl.textContent = 'Weak password';
-                strengthEl.classList.add('strength-weak');
-            } else if (score <= 2) {
-                strengthEl.textContent = 'Medium strength';
-                strengthEl.classList.add('strength-medium');
-            } else if (score >= 3) {
-                strengthEl.textContent = 'Strong password';
-                strengthEl.classList.add('strength-strong');
-            }
-        }
+<script>
+// ── Tab switching ───────────────────────────────────────────────────
+function switchTab(t) {
+  document.getElementById('panel-login').classList.toggle('hidden', t !== 'login');
+  document.getElementById('panel-register').classList.toggle('hidden', t !== 'register');
+  document.getElementById('tab-login').classList.toggle('active', t === 'login');
+  document.getElementById('tab-register').classList.toggle('active', t === 'register');
+}
 
-        function updateRequirement(id, met) {
-            const el = document.getElementById(id);
-            if (met) {
-                el.classList.add('met');
-            } else {
-                el.classList.remove('met');
-            }
-        }
+// ── Toast ───────────────────────────────────────────────────────────
+function toast(msg, type = 'success') {
+  const el  = document.getElementById('toast');
+  const ico = document.getElementById('toast-icon');
+  const txt = document.getElementById('toast-msg');
+  el.className = 'toast ' + type;
+  ico.textContent = type === 'success' ? 'check_circle' : 'error';
+  txt.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3500);
+}
 
-        async function handleLogin(event) {
-            event.preventDefault();
-            clearErrors();
+// ── Field helpers ───────────────────────────────────────────────────
+function setErr(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = msg; el.style.display = msg ? 'block' : 'none';
+}
+function clearErrs() {
+  document.querySelectorAll('.field-err').forEach(e => { e.textContent = ''; e.style.display = 'none'; });
+  document.querySelectorAll('input').forEach(i => i.classList.remove('error-field'));
+}
+function setLoading(btnId, loading) {
+  const b = document.getElementById(btnId);
+  b.disabled = loading;
+  b.textContent = loading ? '⏳ Please wait…' : (btnId === 'btn-login' ? 'Sign In' : 'Create Account');
+}
 
-            const email = document.getElementById('login-email').value;
-            const password = document.getElementById('login-password').value;
+// ── Password strength ───────────────────────────────────────────────
+function checkStrength(pw) {
+  const len = pw.length >= 8;
+  const up  = /[A-Z]/.test(pw);
+  const num = /[0-9]/.test(pw);
+  const sym = /[!@#$%^&*()\-_=+\[\]{}|;:,.<>?]/.test(pw);
 
-            try {
-                const response = await fetch('/auth/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, password })
-                });
+  const toggle = (id, ok) => document.getElementById(id).classList.toggle('ok', ok);
+  toggle('req-len', len); toggle('req-up', up); toggle('req-num', num); toggle('req-sym', sym);
 
-                const data = await response.json();
+  const score = [len, up, num, sym].filter(Boolean).length;
+  const fill  = document.getElementById('strength-fill');
+  const label = document.getElementById('strength-label');
+  const widths  = ['0%', '25%', '50%', '75%', '100%'];
+  const colors  = ['#ff5f72', '#ff5f72', '#fbbf24', '#34d399', '#34d399'];
+  const labels  = ['', 'Weak', 'Fair', 'Good', 'Strong'];
+  fill.style.width      = widths[score];
+  fill.style.background = colors[score];
+  label.textContent     = labels[score];
+  label.style.color     = colors[score];
+}
 
-                if (response.ok) {
-                    // Store token
-                    localStorage.setItem('token', data.access_token);
-                    localStorage.setItem('user_email', data.user_email);
-                    
-                    // Show success and redirect
-                    showSuccess(`Welcome, ${data.user_email}!`);
-                    setTimeout(() => {
-                        window.location.href = '/dashboard';
-                    }, 1500);
-                } else {
-                    showError('login-password-error', data.detail || 'Login failed');
-                }
-            } catch (error) {
-                showError('login-password-error', 'Connection error: ' + error.message);
-            }
-        }
+let currentMfaEmail = null;
 
-        async function handleRegister(event) {
-            event.preventDefault();
-            clearErrors();
+function showOtpPanel(email) {
+  currentMfaEmail = email;
+  document.querySelector('.tabs').classList.add('hidden');
+  document.getElementById('google-btn').classList.add('hidden');
+  document.getElementById('divider-or').classList.add('hidden');
+  
+  document.getElementById('panel-login').classList.add('hidden');
+  document.getElementById('panel-register').classList.add('hidden');
+  document.getElementById('panel-otp').classList.remove('hidden');
+  
+  setTimeout(() => document.getElementById('otp-code').focus(), 100);
+}
 
-            const email = document.getElementById('register-email').value;
-            const password = document.getElementById('register-password').value;
-            const confirm = document.getElementById('register-confirm').value;
+// ── Login ───────────────────────────────────────────────────────────
+async function handleLogin(e) {
+  e.preventDefault(); clearErrs();
+  const email = document.getElementById('login-email').value.trim();
+  const pass  = document.getElementById('login-password').value;
+  let ok = true;
 
-            // Client-side validation
-            if (password !== confirm) {
-                showError('register-confirm-error', 'Passwords do not match');
-                return;
-            }
+  if (!email) { setErr('err-login-email', 'Email is required'); ok = false; }
+  if (!pass)  { setErr('err-login-password', 'Password is required'); ok = false; }
+  if (!ok) return;
 
-            if (password.length < 8) {
-                showError('register-password-error', 'Password must be at least 8 characters');
-                return;
-            }
+  setLoading('btn-login', true);
+  try {
+    const res  = await fetch('/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: pass })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      if (data.mfa_required) {
+        toast(`OTP sent to ${data.email}`, 'success');
+        showOtpPanel(data.email);
+      } else {
+        // Fallback if MFA is ever disabled
+        storeSession(data);
+        toast(`Welcome back, ${data.user_email}!`);
+        setTimeout(() => window.location.href = '/dashboard', 1200);
+      }
+    } else {
+      setErr('err-login-password', data.detail || 'Invalid credentials');
+    }
+  } catch (err) {
+    toast('Connection error: ' + err.message, 'error');
+  } finally {
+    setLoading('btn-login', false);
+  }
+}
 
-            try {
-                const response = await fetch('/auth/register', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, password })
-                });
+// ── Register ─────────────────────────────────────────────────────────
+async function handleRegister(e) {
+  e.preventDefault(); clearErrs();
+  const name    = document.getElementById('reg-name').value.trim();
+  const email   = document.getElementById('reg-email').value.trim();
+  const pass    = document.getElementById('reg-password').value;
+  const confirm = document.getElementById('reg-confirm').value;
+  let ok = true;
 
-                const data = await response.json();
+  if (!email) { setErr('err-reg-email', 'Email is required'); ok = false; }
+  if (pass.length < 8) { setErr('err-reg-password', 'Password must be at least 8 characters'); ok = false; }
+  if (pass !== confirm) { setErr('err-reg-confirm', 'Passwords do not match'); ok = false; }
+  if (!ok) return;
 
-                if (response.ok) {
-                    showSuccess('Registration successful! Please login.');
-                    setTimeout(() => {
-                        switchTab('login');
-                        document.getElementById('login-email').value = email;
-                        document.getElementById('register-email').value = '';
-                        document.getElementById('register-password').value = '';
-                        document.getElementById('register-confirm').value = '';
-                    }, 1500);
-                } else {
-                    showError('register-email-error', data.detail || 'Registration failed');
-                }
-            } catch (error) {
-                showError('register-email-error', 'Connection error: ' + error.message);
-            }
-        }
+  setLoading('btn-register', true);
+  try {
+    const res  = await fetch('/auth/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: pass })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      toast('Account created! Sign in now.');
+      setTimeout(() => {
+        switchTab('login');
+        document.getElementById('login-email').value = email;
+      }, 1200);
+    } else {
+      setErr('err-reg-email', data.detail || 'Registration failed');
+    }
+  } catch (err) {
+    toast('Connection error: ' + err.message, 'error');
+  } finally {
+    setLoading('btn-register', false);
+  }
+}
 
-        function showSuccess(message) {
-            const el = document.getElementById('successMsg');
-            el.textContent = message;
-            el.style.display = 'block';
-        }
-    </script>
+// ── Google Sign-In ────────────────────────────────────────────────────
+const GOOGLE_CLIENT_ID = "__GOOGLE_CLIENT_ID__";
+
+function initGoogle() {
+  if (window.google && google.accounts && google.accounts.id) {
+    google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleGoogleCredential,
+      auto_select: false,
+    });
+  }
+}
+
+// Auto-initialize when the GIS script finishes loading
+window.addEventListener('load', () => {
+  setTimeout(initGoogle, 500); // Give GIS script half a second to attach to window
+});
+
+function triggerGoogleLogin() {
+  initGoogle(); // Re-ensure initialized
+  if (window.google && google.accounts && google.accounts.id) {
+    google.accounts.id.prompt((notification) => {
+      if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+        toast('Opening Google Sign-In…');
+        google.accounts.id.renderButton(
+          document.getElementById('g_id_onload'),
+          { theme: 'filled_blue', size: 'large' }
+        );
+      }
+    });
+  } else {
+    toast('Google Sign-In not loaded yet — please try again', 'error');
+  }
+}
+
+// Called by GIS after user picks an account
+async function handleGoogleCredential(response) {
+  const idToken = response.credential;
+  try {
+    const res  = await fetch('/auth/google', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential: idToken })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      if (data.mfa_required) {
+        toast(`OTP sent to ${data.email}`, 'success');
+        showOtpPanel(data.email);
+      } else {
+        storeSession(data);
+        toast(`Welcome, ${data.user_email}!`);
+        setTimeout(() => window.location.href = '/dashboard', 1200);
+      }
+    } else {
+      toast(data.detail || 'Google login failed', 'error');
+    }
+  } catch (err) {
+    toast('Google login error: ' + err.message, 'error');
+  }
+}
+
+// ── Verify OTP ────────────────────────────────────────────────────────
+async function handleVerifyOtp(e) {
+  e.preventDefault(); clearErrs();
+  const otp = document.getElementById('otp-code').value.trim();
+  
+  if (!otp || otp.length !== 4) {
+    setErr('err-otp', 'Please enter a valid 4-digit code');
+    return;
+  }
+
+  setLoading('btn-otp', true);
+  try {
+    const res = await fetch('/auth/verify-otp', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: currentMfaEmail, otp: otp })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      storeSession(data);
+      toast('Verification successful!');
+      setTimeout(() => window.location.href = '/dashboard', 800);
+    } else {
+      setErr('err-otp', data.detail || 'Invalid OTP');
+    }
+  } catch (err) {
+    toast('Connection error: ' + err.message, 'error');
+  } finally {
+    setLoading('btn-otp', false);
+  }
+}
+
+// ── Session helpers ───────────────────────────────────────────────────
+function storeSession(data) {
+  localStorage.setItem('sanjaya_token', data.access_token);
+  localStorage.setItem('sanjaya_email', data.user_email);
+  localStorage.setItem('sanjaya_admin', data.is_admin ? '1' : '0');
+}
+
+// ── Auto-redirect if already logged in ───────────────────────────────
+(async function checkExistingSession() {
+  const token = localStorage.getItem('sanjaya_token');
+  if (!token) return;
+  try {
+    const res = await fetch('/auth/me', { headers: { Authorization: 'Bearer ' + token } });
+    if (res.ok) window.location.href = '/dashboard';
+    else { localStorage.removeItem('sanjaya_token'); }
+  } catch {}
+})();
+
+// ── Replace placeholder with real client ID ─────────────────────────
+// (The server injects GOOGLE_CLIENT_ID via the /login route response headers
+//  or you can set it directly here from the .env if serving as static)
+</script>
 </body>
 </html>

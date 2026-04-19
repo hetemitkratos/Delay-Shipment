@@ -1,1 +1,1 @@
-["Days for shipping (real)", "Days for shipment (scheduled)", "Benefit per order", "Sales per customer", "Order Item Discount Rate", "Order Item Profit Ratio", "Order Item Quantity", "Category Id", "Shipping_Mode_Encoded", "Order_Month"]
+["Days for shipment (scheduled)", "Benefit per order", "Sales per customer", "Category Id", "Product Price", "Shipping Mode", "Order Region", "Type"]

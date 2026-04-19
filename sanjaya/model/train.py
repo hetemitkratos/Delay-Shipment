@@ -24,21 +24,24 @@ df["order_date_parsed"] = pd.to_datetime(
 df["Order_Month"] = df["order_date_parsed"].dt.month.fillna(0).astype(int)
 
 FEATURES = [
-    "Days for shipping (real)",
     "Days for shipment (scheduled)",
     "Benefit per order",
     "Sales per customer",
-    "Order Item Discount Rate",
-    "Order Item Profit Ratio",
-    "Order Item Quantity",
     "Category Id",
-    "Shipping_Mode_Encoded",
-    "Order_Month"
+    "Product Price",
+    "Shipping Mode",
+    "Order Region",
+    "Type"
 ]
 TARGET = "Late_delivery_risk"
 
 df_clean = df[FEATURES + [TARGET]].dropna()
-print(f"After dropna: {df_clean.shape}")
+
+# Convert categorical features to 'category' type for XGBoost
+for col in ["Shipping Mode", "Order Region", "Type"]:
+    df_clean[col] = df_clean[col].astype("category")
+
+print(f"After cleaning & categories: {df_clean.shape}")
 
 X = df_clean[FEATURES]
 y = df_clean[TARGET]
@@ -52,7 +55,8 @@ model = XGBClassifier(
     max_depth=6,
     learning_rate=0.1,
     eval_metric="logloss",
-    random_state=42
+    random_state=42,
+    enable_categorical=True
 )
 
 model.fit(
